@@ -1,3 +1,7 @@
+## 1.7.2
+
+- Sync message.
+
 ## 1.7.1
 
 - Remove enigmas from log.

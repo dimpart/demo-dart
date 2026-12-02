@@ -36,7 +36,16 @@ import '../../../common/protocol/chats.dart';
 import 'handler.dart';
 
 
-abstract class ChatHistoryHandler extends BaseCustomizedContentHandler {
+///  Handler for "chat.dim.messenger:chat_history"
+///  ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+///  Sync messages to the other terminals of the same account.
+///
+///  The inner message will be re-processed via the normal receiving
+///  pipeline (messenger.processInstantMessage), so that:
+///  1. actions in customized contents & commands will be executed;
+///  2. the message will be saved by the app-level processor hook,
+///     which must filter content types & dedup by (chat, sender, sn).
+class ChatHistoryHandler extends BaseCustomizedContentHandler {
 
   @override
   Future<List<Content>> handleAction(CustomizedContent content, ReliableMessage rMsg, Messenger messenger) async {
@@ -44,16 +53,17 @@ abstract class ChatHistoryHandler extends BaseCustomizedContentHandler {
     if (act == SyncChatContent.ACT_SYNC) {
       InstantMessage? iMsg = InstantMessage.parse(content['message']);
       if (iMsg != null) {
-        bool ok = await syncInstantMessage(iMsg, rMsg);
-        assert(ok, 'failed to sync message: ${rMsg.sender}, $content');
+        await processInstantMessage(iMsg, rMsg, messenger);
+      } else {
+        assert(false, 'sync message error: ${rMsg.sender}, $content');
       }
-      assert(iMsg != null, 'sync message error: ${rMsg.sender}, $content');
     }
     // no need to response this action
     return [];
   }
 
-  Future<bool> syncInstantMessage(InstantMessage iMsg, ReliableMessage rMsg) async {
+  // protected
+  Future<List<InstantMessage>> processInstantMessage(InstantMessage iMsg, ReliableMessage rMsg, Messenger messenger) async {
     String? fromWhere = iMsg.getString('from');
     if (fromWhere == null) {
       fromWhere = rMsg.getString('from');
@@ -62,10 +72,17 @@ abstract class ChatHistoryHandler extends BaseCustomizedContentHandler {
       }
       assert(fromWhere != null, 'sync message error: ${rMsg.sender}, $iMsg');
     }
-    return await saveInstantMessage(iMsg);
+    // check sender to prevent forged message injection
+    if (!iMsg.sender.isSameAs(rMsg.sender)) {
+      assert(false, 'sync message sender error: ${rMsg.sender}, $iMsg');
+      return [];
+    }
+    // re-process the inner message with the normal pipeline:
+    // actions in customized contents & commands will be executed,
+    // and the message will be saved by the app-level processor hook;
+    // responses (if any) are already sent out by the processors,
+    // so just drop them here
+    return await messenger.processInstantMessage(iMsg, rMsg);
   }
-
-  /// Save message for myself: "chat.dim.messenger:chat_history"
-  Future<bool> saveInstantMessage(InstantMessage iMsg);
 
 }

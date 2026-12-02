@@ -68,7 +68,7 @@ class EntityIDFactory extends IdentifierFactory {
       if (did != null) {
         return did;
       }
-    } else if (size < 4 || 128 < size) {
+    } else if (size < 4 || 96 < size) {
       assert(false, 'invalid id: $identifier');
       return null;
     }

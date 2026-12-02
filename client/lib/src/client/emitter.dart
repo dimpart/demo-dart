@@ -283,6 +283,12 @@ abstract class Emitter with Logging {
       logError('sender error: $sender, $current');
       return false;
     }
+    // self-addressed message: the station delivers it to all
+    // terminals of mine already, no need to sync it again
+    if (iMsg.receiver.isSameAs(sender)) {
+      logInfo('skip sync for self-addressed message: $sender => ${iMsg.receiver}');
+      return true;
+    }
     var terminals = await current.terminals;
     if (terminals.length < 2) {
       logInfo('no more terminals: $terminals');
